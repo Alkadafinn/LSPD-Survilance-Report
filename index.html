@@ -558,17 +558,82 @@ document.getElementById('btnAddQuickInfo').addEventListener('click', () => {
   document.getElementById('infoSection').scrollIntoView({behavior:'smooth'});
   addInfoEntry();
 });
-/* ---------- export: capture the report as a clean canvas ---------- */
-async function captureReportCanvas(){
+/* ---------- export: figure out SAFE places to cut a page (never mid-block) ---------- */
+function getSafeBreakOffsets(root){
+  // "start" elements: a new page should prefer to begin right before these
+  // "end" elements: a page may safely end right after these finish
+  const startSelectors = '.sec-title, .doc-header';
+  const endSelectors = '.field, .entry, .narrative-block, .sign-grid, .grid, .doc-sub';
+
+  const rootRect = root.getBoundingClientRect();
+  const offsets = new Set([0, rootRect.height]);
+
+  root.querySelectorAll(startSelectors).forEach(el => {
+    const r = el.getBoundingClientRect();
+    const top = r.top - rootRect.top;
+    if(top > 0 && top < rootRect.height) offsets.add(top);
+  });
+  root.querySelectorAll(endSelectors).forEach(el => {
+    const r = el.getBoundingClientRect();
+    const bottom = r.bottom - rootRect.top;
+    if(bottom > 0 && bottom < rootRect.height) offsets.add(bottom);
+  });
+
+  return Array.from(offsets).sort((a, b) => a - b);
+}
+
+/* ---------- export: capture the report + compute a smart pagination plan ---------- */
+async function computeExportPlan(){
   document.body.classList.add('exporting');
   const element = document.getElementById('reportPage');
+
+  // measure safe break points while the DOM reflects the exact state that will be captured
+  const rootRect = element.getBoundingClientRect();
+  const safeOffsetsCss = getSafeBreakOffsets(element);
+
   const canvas = await html2canvas(element, {
     scale: 2,
     backgroundColor: '#ffffff',
     useCORS: true
   });
+
   document.body.classList.remove('exporting');
-  return canvas;
+
+  const scaleFactor = canvas.width / rootRect.width;
+  const safeOffsetsPx = safeOffsetsCss.map(o => Math.round(o * scaleFactor));
+  const pageHeightPx = Math.round((297 / 210) * canvas.width);
+  const minSlice = pageHeightPx * 0.35; // don't allow a sliver-thin page
+
+  const pages = [];
+  let cursor = 0;
+  while(cursor < canvas.height - 1){
+    const target = Math.min(cursor + pageHeightPx, canvas.height);
+    if(target >= canvas.height){
+      pages.push({ start: cursor, end: canvas.height });
+      break;
+    }
+    let cut = null;
+    for(const off of safeOffsetsPx){
+      if(off > cursor + minSlice && off <= target) cut = off;
+    }
+    if(cut === null || cut <= cursor) cut = target; // no safe spot found (rare): fall back to a hard cut
+    pages.push({ start: cursor, end: cut });
+    cursor = cut;
+  }
+
+  return { canvas, pages, pxPerMm: canvas.width / 210 };
+}
+
+function sliceCanvas(source, start, end, fixedHeight){
+  const h = fixedHeight || (end - start);
+  const c = document.createElement('canvas');
+  c.width = source.width;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.drawImage(source, 0, start, source.width, end - start, 0, 0, source.width, end - start);
+  return c;
 }
 
 function triggerDownload(dataUrl, filename){
@@ -581,30 +646,20 @@ function triggerDownload(dataUrl, filename){
 }
 
 async function exportAsImagePages(format){
-  const canvas = await captureReportCanvas();
-
-  // treat the captured canvas width as exactly 210mm (A4 width) to derive px-per-mm
-  const pxPerMm = canvas.width / 210;
-  const pageHeightPx = Math.round(pxPerMm * 297); // A4 height in px at this resolution
-  const totalPages = Math.max(1, Math.ceil(canvas.height / pageHeightPx));
+  const { canvas, pages } = await computeExportPlan();
+  const pageHeightPx = Math.round((297 / 210) * canvas.width);
 
   const mime = format === 'jpg' ? 'image/jpeg' : 'image/png';
   const ext = format === 'jpg' ? 'jpg' : 'png';
   const quality = format === 'jpg' ? 0.93 : undefined;
 
-  for(let i = 0; i < totalPages; i++){
-    const pageCanvas = document.createElement('canvas');
-    pageCanvas.width = canvas.width;
-    pageCanvas.height = pageHeightPx;
-    const ctx = pageCanvas.getContext('2d');
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
-    ctx.drawImage(canvas, 0, -i * pageHeightPx);
-
+  for(let i = 0; i < pages.length; i++){
+    const p = pages[i];
+    // fixedHeight keeps every exported image a true A4 shape, even if content ends early
+    const pageCanvas = sliceCanvas(canvas, p.start, p.end, pageHeightPx);
     const dataUrl = pageCanvas.toDataURL(mime, quality);
-    triggerDownload(dataUrl, `LSPD_Surveillance_Report_page-${i + 1}-of-${totalPages}.${ext}`);
-
-    if(i < totalPages - 1) await new Promise(r => setTimeout(r, 300));
+    triggerDownload(dataUrl, `LSPD_Surveillance_Report_page-${i + 1}-of-${pages.length}.${ext}`);
+    if(i < pages.length - 1) await new Promise(r => setTimeout(r, 300));
   }
 }
 
@@ -612,31 +667,20 @@ async function exportAsPNG(){ await exportAsImagePages('png'); }
 async function exportAsJPG(){ await exportAsImagePages('jpg'); }
 
 async function exportAsPDF(){
-  const canvas = await captureReportCanvas();
-  const imgData = canvas.toDataURL('image/png');
+  const { canvas, pages, pxPerMm } = await computeExportPlan();
   const { jsPDF } = window.jspdf;
   const pdf = new jsPDF('p', 'mm', 'a4');
 
-  const pageWidth = 210;
-  const pageHeight = 297;
-  const imgWidth = pageWidth;
-  const imgHeight = (canvas.height * imgWidth) / canvas.width;
-
-  let heightLeft = imgHeight;
-  let position = 0;
-
-  pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
-  heightLeft -= pageHeight;
-
-  while(heightLeft > 0){
-    position -= pageHeight;
-    pdf.addPage();
-    pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
-    heightLeft -= pageHeight;
-  }
+  pages.forEach((p, idx) => {
+    if(idx > 0) pdf.addPage();
+    const slice = sliceCanvas(canvas, p.start, p.end);
+    const sliceHeightMm = (p.end - p.start) / pxPerMm;
+    pdf.addImage(slice.toDataURL('image/png'), 'PNG', 0, 0, 210, sliceHeightMm);
+  });
 
   pdf.save('LSPD_Surveillance_Report.pdf');
 }
+
 
 /* ---------- export dropdown wiring ---------- */
 const exportToggleBtn = document.getElementById('btnExportToggle');
