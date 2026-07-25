@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>LSPD Surveillance Report</title>
+<style>
+  :root{
+    --navy:#0d2240;
+    --navy-2:#16335c;
+    --steel:#3a4a63;
+    --hair:#c7cdd6;
+    --paper:#ffffff;
+    --offpaper:#f4f6f9;
+    --gold:#a9842d;
+    --ink:#16202e;
+    --muted:#5a6675;
+    --danger:#8c2a2a;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:#7c8494;
+    font-family:"Georgia","Times New Roman",serif;
+    color:var(--ink);
+    -webkit-font-smoothing:antialiased;
+  }
+  .toolbar{
+    position:sticky; top:0; z-index:50;
+    background:var(--navy);
+    color:#eef1f6;
+    display:flex; align-items:center; gap:10px;
+    padding:10px 18px;
+    font-family:"Segoe UI",Arial,sans-serif;
+    box-shadow:0 2px 8px rgba(0,0,0,.35);
+  }
+  .toolbar .brandmark{
+    font-weight:700; letter-spacing:.06em; font-size:13px; color:#9fb4d8;
+    margin-right:auto;
+  }
+  .toolbar button{
+    font-family:"Segoe UI",Arial,sans-serif;
+    background:var(--navy-2);
+    color:#fff;
+    border:1px solid #2a4776;
+    padding:8px 14px;
+    font-size:12.5px;
+    letter-spacing:.03em;
+    border-radius:3px;
+    cursor:pointer;
+  }
+  .toolbar button:hover{background:#204077;}
+  .toolbar button.primary{background:var(--gold); border-color:#8a6a20; color:#241c05; font-weight:700;}
+  .toolbar button.primary:hover{background:#bd9640;}
+
+  .export-wrap{ position:relative; }
+  .export-menu{
+    position:absolute; top:calc(100% + 6px); right:0;
+    background:#fff; border:1px solid var(--hair);
+    box-shadow:0 6px 18px rgba(0,0,0,.25);
+    border-radius:4px; overflow:hidden;
+    min-width:190px; z-index:60;
+  }
+  .export-menu button{
+    display:block; width:100%; text-align:left;
+    background:#fff; color:var(--ink); border:none;
+    padding:10px 14px; font-size:12.5px; font-family:"Segoe UI",Arial,sans-serif;
+    cursor:pointer; border-bottom:1px solid #eef0f3;
+  }
+  .export-menu button:last-child{ border-bottom:none; }
+  .export-menu button:hover{ background:#f2f5fa; }
+  .export-menu button:disabled{ opacity:.55; cursor:wait; }
+
+  /* state applied to <body> only while html2canvas captures the page */
+  body.exporting .toolbar{ visibility:hidden; }
+  body.exporting .add-btn-row,
+  body.exporting .remove-btn,
+  body.exporting .thumb-actions{ display:none !important; }
+  body.exporting .page{ box-shadow:none; }
+  body.exporting textarea{ background:#ffffff !important; }
+
+  .page{
+    width:210mm;
+    min-height:297mm;
+    margin:22px auto;
+    background:var(--paper);
+    padding:14mm 14mm 16mm 14mm;
+    box-shadow:0 0 0 1px #ccc, 0 6px 24px rgba(0,0,0,.3);
+    position:relative;
+  }
+
+  /* ===== Header ===== */
+  .doc-header{
+    display:flex;
+    align-items:flex-start;
+    justify-content:space-between;
+    border-bottom:3px double var(--navy);
+    padding-bottom:10px;
+    margin-bottom:4px;
+  }
+  .badge-slot{
+    width:78px; flex:0 0 78px;
+  }
+  .header-badge{
+    width:78px; height:78px;
+    object-fit:contain;
+    display:block;
+  }
+  .header-center{
+    flex:1;
+    text-align:center;
+    padding-top:2px;
+  }
+  .header-center .l1{
+    font-size:12px; letter-spacing:.22em; color:var(--steel); font-family:"Segoe UI",Arial,sans-serif;
+  }
+  .header-center .l2{
+    font-size:21px; font-weight:700; letter-spacing:.05em; color:var(--navy);
+    margin:2px 0 3px;
+  }
+  .header-center .l3{
+    font-size:13px; font-weight:700; letter-spacing:.3em; color:var(--ink);
+    background:var(--navy); color:#fff; display:inline-block; padding:3px 16px; margin-top:4px;
+  }
+  .header-right{
+    flex:0 0 110px; text-align:right;
+  }
+  .ofo{
+    font-family:"Segoe UI",Arial,sans-serif;
+    font-size:9px; font-weight:700; letter-spacing:.08em;
+    color:var(--danger);
+    display:inline-block; white-space:nowrap;
+  }
+  .doc-sub{
+    display:flex; justify-content:space-between;
+    font-family:"Segoe UI",Arial,sans-serif;
+    font-size:9.5px; color:var(--muted); letter-spacing:.03em;
+    margin-bottom:14px; padding-top:2px;
+  }
+
+  /* ===== Section headings ===== */
+  .sec-title{
+    font-family:"Segoe UI",Arial,sans-serif;
+    font-size:11.5px; font-weight:700; letter-spacing:.12em;
+    color:#fff; background:var(--navy);
+    padding:4px 8px;
+    margin:16px 0 8px;
+  }
+  .sec-title small{
+    font-weight:400; letter-spacing:.02em; color:#c9d5e8; float:right; text-transform:none;
+  }
+
+  /* ===== Field grid ===== */
+  .grid{
+    display:grid;
+    grid-template-columns:repeat(2, 1fr);
+    gap:0;
+    border:1px solid var(--hair);
+  }
+  .field{
+    border:1px solid var(--hair);
+    margin:-1px 0 0 -1px;
+    padding:5px 8px 4px;
+  }
+  .field.full{ grid-column:1 / -1; }
+  .field label{
+    display:block;
+    font-family:"Segoe UI",Arial,sans-serif;
+    font-size:8.5px; font-weight:700; letter-spacing:.08em;
+    color:var(--muted); text-transform:uppercase; margin-bottom:2px;
+  }
+  .field input, .field select{
+    width:100%; border:none; outline:none;
+    font-family:"Georgia",serif; font-size:13px; color:var(--ink);
+    background:transparent; padding:2px 0;
+    border-bottom:1px solid transparent;
+  }
+  .field input:focus, .field select:focus{ border-bottom:1px solid var(--gold); }
+
+  /* ===== Narrative ===== */
+  .narrative-block{ margin-bottom:2px; }
+  .narrative-block .n-label{
+    font-family:"Segoe UI",Arial,sans-serif; font-size:9.5px; font-weight:700;
+    letter-spacing:.1em; color:var(--navy); text-transform:uppercase;
+    border-bottom:1.4px solid var(--navy); padding-bottom:2px; margin-bottom:4px;
+  }
+  textarea{
+    width:100%; resize:vertical;
+    border:1px solid var(--hair);
+    font-family:"Georgia",serif; font-size:12.5px; line-height:1.55;
+    color:var(--ink); padding:8px 9px;
+    background:repeating-linear-gradient(var(--paper) 0px, var(--paper) 27px, #eef1f5 28px);
+    outline:none;
+  }
+  textarea:focus{ border-color:var(--gold); }
+
+  /* ===== Dynamic entries (evidence / additional info) ===== */
+  .entries{ display:flex; flex-direction:column; gap:10px; }
+  .entry{
+    border:1px solid var(--hair);
+    border-left:4px solid var(--navy);
+    padding:9px 11px 11px;
+    background:var(--offpaper);
+    position:relative;
+  }
+  .entry-top{
+    display:flex; gap:8px; align-items:flex-end; margin-bottom:8px; flex-wrap:wrap;
+  }
+  .entry-top .ef{ flex:1; min-width:140px; }
+  .entry-top .ef label{
+    display:block; font-family:"Segoe UI",Arial,sans-serif; font-size:8.5px; font-weight:700;
+    letter-spacing:.07em; color:var(--muted); text-transform:uppercase; margin-bottom:2px;
+  }
+  .entry-top select, .entry-top input[type=text]{
+    width:100%; padding:4px 6px; font-family:"Georgia",serif; font-size:12.5px;
+    border:1px solid var(--hair); background:#fff; outline:none;
+  }
+  .entry-top select:focus, .entry-top input:focus{ border-color:var(--gold); }
+  .tag{
+    font-family:"Segoe UI",Arial,sans-serif; font-size:8.5px; font-weight:700;
+    letter-spacing:.06em; color:#fff; background:var(--steel);
+    padding:3px 7px; border-radius:2px; white-space:nowrap;
+  }
+  .remove-btn{
+    font-family:"Segoe UI",Arial,sans-serif; font-size:10.5px; font-weight:700;
+    color:#fff; background:var(--danger); border:none; padding:5px 10px;
+    border-radius:2px; cursor:pointer; letter-spacing:.03em;
+  }
+  .remove-btn:hover{ background:#6f1f1f; }
+  .entry textarea{ min-height:60px; margin-bottom:8px; }
+  .attach-row{ display:flex; align-items:flex-start; gap:12px; flex-wrap:wrap; }
+  .attach-controls{ font-family:"Segoe UI",Arial,sans-serif; font-size:11px; }
+  .attach-controls input[type=file]{ font-size:11px; }
+  .file-name{ font-size:10.5px; color:var(--muted); margin-top:3px; }
+  .thumb-wrap{
+    width:130px; border:1px solid var(--hair); background:#fff; padding:4px;
+    text-align:center;
+  }
+  .thumb-wrap img{ max-width:100%; max-height:110px; display:block; margin:0 auto; }
+  .thumb-actions{ margin-top:4px; display:flex; gap:5px; justify-content:center; }
+  .thumb-actions button{
+    font-family:"Segoe UI",Arial,sans-serif; font-size:9.5px;
+    border:1px solid var(--hair); background:#fff; padding:2px 6px; cursor:pointer;
+  }
+  .thumb-actions button:hover{ background:#eee; }
+  .no-attach-note{ font-family:"Segoe UI",Arial,sans-serif; font-size:10.5px; color:#8a93a1; font-style:italic; }
+
+  .add-btn-row{ display:flex; justify-content:flex-start; margin-top:10px; }
+  .add-btn{
+    font-family:"Segoe UI",Arial,sans-serif; font-weight:700; font-size:11.5px;
+    letter-spacing:.04em; color:var(--navy); background:#fff;
+    border:1.4px dashed var(--navy); padding:7px 16px; cursor:pointer; border-radius:2px;
+  }
+  .add-btn:hover{ background:#eef2f8; }
+
+  /* ===== Signature / footer ===== */
+  .sign-grid{
+    display:grid; grid-template-columns:1fr 1fr; gap:24px;
+    margin-top:26px;
+  }
+  .sign-box{ text-align:center; }
+  .sign-auto{
+    min-height:30px;
+    font-family:"Brush Script MT","Segoe Script","Lucida Handwriting",cursive;
+    font-size:22px; color:var(--navy);
+    display:flex; align-items:flex-end; justify-content:center;
+    padding-bottom:2px;
+  }
+  .sign-auto.empty{
+    font-family:"Segoe UI",Arial,sans-serif; font-size:9.5px; color:#b7bec9; font-style:italic;
+  }
+  .sign-line{ border-top:1px solid var(--ink); margin-top:6px; padding-top:4px; }
+  .sign-line span{
+    font-family:"Segoe UI",Arial,sans-serif; font-size:9.5px; letter-spacing:.06em; color:var(--muted);
+    text-transform:uppercase;
+  }
+  .sign-meta{
+    font-family:"Segoe UI",Arial,sans-serif; font-size:9px; color:var(--muted); margin-top:2px;
+  }
+  .doc-footer{
+    margin-top:20px; border-top:1px solid var(--hair); padding-top:6px;
+    display:flex; justify-content:space-between;
+    font-family:"Segoe UI",Arial,sans-serif; font-size:8.5px; color:#8a93a1; letter-spacing:.02em;
+  }
+
+  /* ===== Print ===== */
+  @media print{
+    body{ background:#fff; }
+    .toolbar{ display:none !important; }
+    .page{
+      margin:0; box-shadow:none; width:auto; min-height:auto;
+      padding:8mm 12mm;
+    }
+    .add-btn-row, .remove-btn{ display:none !important; }
+    textarea{ background:#fff !important; border:1px solid #ccc; }
+    .entry{ break-inside:avoid; }
+    .narrative-block{ break-inside:avoid; }
+    .sign-grid{ break-inside:avoid; }
+    .sec-title{ break-after:avoid; }
+    @page{ size:A4 portrait; margin:10mm; }
+  }
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <div class="brandmark">LOS SANTOS POLICE DEPARTMENT · Record Management System</div>
+  <button id="btnAddQuickEvidence" title="Jump to evidence section">＋ Evidence</button>
+  <button id="btnAddQuickInfo" title="Jump to additional information">＋ Info</button>
+  <div class="export-wrap">
+    <button class="primary" id="btnExportToggle">⬇ Export ▾</button>
+    <div class="export-menu" id="exportMenu" hidden>
+      <button data-type="pdf">📄 Export as PDF</button>
+      <button data-type="jpg">🖼 Export as JPG (A4 per page)</button>
+      <button data-type="png">🖼 Export as PNG (A4 per page)</button>
+    </div>
+  </div>
+</div>
+
+<div class="page" id="reportPage">
+
+  <div class="doc-header">
+    <div class="badge-slot">
+      <img src="assets/LSPD-SEALS.png" alt="LSPD Badge" class="header-badge" crossorigin="anonymous">
+    </div>
+    <div class="header-center">
+      <div class="l1">CITY OF LOS SANTOS</div>
+      <div class="l2">LOS SANTOS POLICE DEPARTMENT</div>
+      <div class="l3">SURVEILLANCE REPORT</div>
+    </div>
+    <div class="header-right">
+      <span class="ofo">FOR OFFICIAL<br>USE ONLY</span>
+    </div>
+  </div>
+  <div class="doc-sub">
+    <span>Patrol &amp; Investigative Operations</span>
+    <span>Form Record Management System LSPD</span>
+  </div>
+
+  <!-- REPORT INFORMATION -->
+  <div class="sec-title">REPORT INFORMATION</div>
+  <div class="grid">
+    <div class="field"><label>Report Number</label><input type="text" placeholder="SR-2026-0000"></div>
+    <div class="field"><label>Date</label><input type="date"></div>
+    <div class="field"><label>Time</label><input type="time"></div>
+    <div class="field"><label>Operation Name</label><input type="text" placeholder="e.g. Operation Nightfall"></div>
+    <div class="field"><label>Case Number / DR Number</label><input type="text" id="dr" placeholder="DR#"></div>
+    <div class="field"><label>URN</label><input type="text" id="urn" placeholder="Unique Reference Number"></div>
+    <div class="field"><label>Officer(s) Assigned</label><input type="text" id="fieldOfficer" placeholder="P. HyungJae"></div>
+    <div class="field"><label>Supervisor</label><input type="text" id="fieldSupervisor" placeholder="Sgt. / Lt. Name"></div>
+    <div class="field"><label>Surveillance Location</label><input type="text" placeholder="Address / Coordinates"></div>
+    <div class="field"><label>Target Organization / Subject</label><input type="text" placeholder="Name / Alias / Org"></div>
+    <div class="field full"><label>Investigation Type</label><input type="text" placeholder="Narcotics, Organized Crime, Homicide, etc."></div>
+  </div>
+
+  <!-- NARRATIVE -->
+  <div class="sec-title">NARRATIVE &amp; FINDINGS</div>
+
+  <div class="narrative-block">
+    <div class="n-label">Reason for Surveillance</div>
+    <textarea rows="3" placeholder="State the justification and authorization for this surveillance operation..."></textarea>
+  </div>
+  <div class="narrative-block">
+    <div class="n-label">Narrative</div>
+    <textarea rows="6" placeholder="Provide a full chronological account of the surveillance operation..."></textarea>
+  </div>
+  <div class="narrative-block">
+    <div class="n-label">Observations</div>
+    <textarea rows="5" placeholder="Detail direct observations, subject movements, contacts, and behaviors..."></textarea>
+  </div>
+  <div class="narrative-block">
+    <div class="n-label">Conclusion</div>
+    <textarea rows="4" placeholder="Summarize findings and recommended follow-up actions..."></textarea>
+  </div>
+
+  <!-- EVIDENCE -->
+  <div class="sec-title" id="evidenceSection">EVIDENCE LOG <small>Attach photos, text notes, references &amp; recordings</small></div>
+  <div class="entries" id="evidenceEntries"></div>
+  <div class="add-btn-row"><button class="add-btn" id="addEvidenceBtn">＋ Add Evidence</button></div>
+
+  <!-- ADDITIONAL INFORMATION -->
+  <div class="sec-title" id="infoSection">ADDITIONAL INFORMATION</div>
+  <div class="entries" id="infoEntries"></div>
+  <div class="add-btn-row"><button class="add-btn" id="addInfoBtn">＋ Add Information</button></div>
+
+  <!-- SIGNATURES -->
+  <div class="sign-grid">
+    <div class="sign-box">
+      <div class="sign-auto empty" id="signOfficer">— fill "Officer(s) Assigned" above —</div>
+      <div class="sign-line"><span>Reporting Officer Signature / Badge No.</span></div>
+      <div class="sign-meta" id="signOfficerMeta">&nbsp;</div>
+    </div>
+    <div class="sign-box">
+      <div class="sign-auto empty" id="signSupervisor">— fill "Supervisor" above —</div>
+      <div class="sign-line"><span>Supervisor Review Signature / Badge No.</span></div>
+      <div class="sign-meta" id="signSupervisorMeta">&nbsp;</div>
+    </div>
+  </div>
+
+  <div class="doc-footer">
+    <span>Los Santos Police Department - Departement Report</span>
+  </div>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+let evidenceCount = 0;
+let infoCount = 0;
+
+function fileToDataUrl(file, callback){
+  const reader = new FileReader();
+  reader.onload = e => callback(e.target.result);
+  reader.readAsDataURL(file);
+}
+
+/* ---------- EVIDENCE ---------- */
+function addEvidenceEntry(){
+  evidenceCount++;
+  const id = 'ev' + evidenceCount;
+  const wrap = document.createElement('div');
+  wrap.className = 'entry';
+  wrap.id = id;
+  wrap.innerHTML = `
+    <div class="entry-top">
+      <div class="ef" style="max-width:150px;">
+        <label>Evidence Type</label>
+        <select class="ev-type">
+          <option value="Photo">Photo</option>
+          <option value="Text">Text</option>
+          <option value="Video Reference">Video Reference</option>
+          <option value="Audio Recording">Audio Recording</option>
+          <option value="Document">Document</option>
+        </select>
+      </div>
+      <div class="ef">
+        <label>Evidence Title</label>
+        <input type="text" class="ev-title" placeholder="e.g. Suspect Vehicle Photograph">
+      </div>
+      <button class="remove-btn" onclick="removeEntry('${id}')">✕ Remove</button>
+    </div>
+    <label style="display:block;font-family:'Segoe UI',Arial,sans-serif;font-size:8.5px;font-weight:700;letter-spacing:.07em;color:#5a6675;text-transform:uppercase;margin-bottom:3px;">Description</label>
+    <textarea class="ev-desc" placeholder="Describe this piece of evidence in detail..."></textarea>
+    <div class="attach-row">
+      <div class="attach-controls" data-role="attach-controls">
+        <label style="display:block;font-family:'Segoe UI',Arial,sans-serif;font-size:8.5px;font-weight:700;letter-spacing:.07em;color:#5a6675;text-transform:uppercase;margin-bottom:3px;">Attachment</label>
+        <input type="file" accept="image/*" class="ev-file">
+        <div class="file-name" style="display:none;"></div>
+      </div>
+      <div class="thumb-slot"></div>
+    </div>
+  `;
+  document.getElementById('evidenceEntries').appendChild(wrap);
+  bindEvidenceType(wrap);
+  bindFileInput(wrap, wrap.querySelector('.ev-file'));
+}
+
+function bindEvidenceType(entryEl){
+  const typeSel = entryEl.querySelector('.ev-type');
+  const fileInput = entryEl.querySelector('.ev-file');
+  function refresh(){
+    if(typeSel.value === 'Photo'){
+      fileInput.style.display = 'inline-block';
+      fileInput.accept = 'image/*';
+    } else {
+      fileInput.style.display = 'inline-block';
+      fileInput.accept = '*/*';
+    }
+  }
+  typeSel.addEventListener('change', refresh);
+  refresh();
+}
+
+/* ---------- ADDITIONAL INFORMATION ---------- */
+function addInfoEntry(){
+  infoCount++;
+  const id = 'in' + infoCount;
+  const wrap = document.createElement('div');
+  wrap.className = 'entry';
+  wrap.id = id;
+  wrap.innerHTML = `
+    <div class="entry-top">
+      <div class="ef">
+        <label>Title</label>
+        <input type="text" class="in-title" placeholder="e.g. Informant Statement">
+      </div>
+      <button class="remove-btn" onclick="removeEntry('${id}')">✕ Remove</button>
+    </div>
+    <label style="display:block;font-family:'Segoe UI',Arial,sans-serif;font-size:8.5px;font-weight:700;letter-spacing:.07em;color:#5a6675;text-transform:uppercase;margin-bottom:3px;">Description</label>
+    <textarea class="in-desc" placeholder="Provide additional information relevant to the case..."></textarea>
+    <div class="attach-row">
+      <div class="attach-controls" data-role="attach-controls">
+        <label style="display:block;font-family:'Segoe UI',Arial,sans-serif;font-size:8.5px;font-weight:700;letter-spacing:.07em;color:#5a6675;text-transform:uppercase;margin-bottom:3px;">Attachment (optional)</label>
+        <input type="file" class="in-file">
+        <div class="file-name" style="display:none;"></div>
+      </div>
+      <div class="thumb-slot"></div>
+    </div>
+  `;
+  document.getElementById('infoEntries').appendChild(wrap);
+  bindFileInput(wrap, wrap.querySelector('.in-file'));
+}
+
+/* ---------- shared: file input + preview ---------- */
+function bindFileInput(entryEl, fileInput){
+  const thumbSlot = entryEl.querySelector('.thumb-slot');
+  const fileNameEl = entryEl.querySelector('.file-name');
+
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files[0];
+    if(!file) return;
+    fileNameEl.style.display = 'block';
+    fileNameEl.textContent = file.name;
+
+    if(file.type.startsWith('image/')){
+      fileToDataUrl(file, dataUrl => {
+        renderThumb(thumbSlot, dataUrl, entryEl, fileInput);
+      });
+    } else {
+      thumbSlot.innerHTML = `<div class="no-attach-note">📎 ${file.name}<br>(non-image file attached)</div>`;
+    }
+  });
+}
+
+function renderThumb(thumbSlot, dataUrl, entryEl, fileInput){
+  thumbSlot.innerHTML = `
+    <div class="thumb-wrap">
+      <img src="${dataUrl}" alt="attachment preview">
+      <div class="thumb-actions">
+        <button type="button" data-action="replace">Replace</button>
+        <button type="button" data-action="remove">Remove</button>
+      </div>
+    </div>
+  `;
+  thumbSlot.querySelector('[data-action="replace"]').addEventListener('click', () => fileInput.click());
+  thumbSlot.querySelector('[data-action="remove"]').addEventListener('click', () => {
+    thumbSlot.innerHTML = '';
+    fileInput.value = '';
+    const fn = entryEl.querySelector('.file-name');
+    fn.style.display = 'none';
+    fn.textContent = '';
+  });
+}
+
+function removeEntry(id){
+  const el = document.getElementById(id);
+  if(el && confirm('Remove this entry?')) el.remove();
+}
+
+/* ---------- init & buttons ---------- */
+document.getElementById('addEvidenceBtn').addEventListener('click', addEvidenceEntry);
+document.getElementById('addInfoBtn').addEventListener('click', addInfoEntry);
+document.getElementById('btnAddQuickEvidence').addEventListener('click', () => {
+  document.getElementById('evidenceSection').scrollIntoView({behavior:'smooth'});
+  addEvidenceEntry();
+});
+document.getElementById('btnAddQuickInfo').addEventListener('click', () => {
+  document.getElementById('infoSection').scrollIntoView({behavior:'smooth'});
+  addInfoEntry();
+});
+/* ---------- export: capture the report as a clean canvas ---------- */
+async function captureReportCanvas(){
+  document.body.classList.add('exporting');
+  const element = document.getElementById('reportPage');
+  const canvas = await html2canvas(element, {
+    scale: 2,
+    backgroundColor: '#ffffff',
+    useCORS: true
+  });
+  document.body.classList.remove('exporting');
+  return canvas;
+}
+
+function triggerDownload(dataUrl, filename){
+  const link = document.createElement('a');
+  link.href = dataUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+}
+
+async function exportAsImagePages(format){
+  const canvas = await captureReportCanvas();
+
+  // treat the captured canvas width as exactly 210mm (A4 width) to derive px-per-mm
+  const pxPerMm = canvas.width / 210;
+  const pageHeightPx = Math.round(pxPerMm * 297); // A4 height in px at this resolution
+  const totalPages = Math.max(1, Math.ceil(canvas.height / pageHeightPx));
+
+  const mime = format === 'jpg' ? 'image/jpeg' : 'image/png';
+  const ext = format === 'jpg' ? 'jpg' : 'png';
+  const quality = format === 'jpg' ? 0.93 : undefined;
+
+  for(let i = 0; i < totalPages; i++){
+    const pageCanvas = document.createElement('canvas');
+    pageCanvas.width = canvas.width;
+    pageCanvas.height = pageHeightPx;
+    const ctx = pageCanvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
+    ctx.drawImage(canvas, 0, -i * pageHeightPx);
+
+    const dataUrl = pageCanvas.toDataURL(mime, quality);
+    triggerDownload(dataUrl, `LSPD_Surveillance_Report_page-${i + 1}-of-${totalPages}.${ext}`);
+
+    if(i < totalPages - 1) await new Promise(r => setTimeout(r, 300));
+  }
+}
+
+async function exportAsPNG(){ await exportAsImagePages('png'); }
+async function exportAsJPG(){ await exportAsImagePages('jpg'); }
+
+async function exportAsPDF(){
+  const canvas = await captureReportCanvas();
+  const imgData = canvas.toDataURL('image/png');
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF('p', 'mm', 'a4');
+
+  const pageWidth = 210;
+  const pageHeight = 297;
+  const imgWidth = pageWidth;
+  const imgHeight = (canvas.height * imgWidth) / canvas.width;
+
+  let heightLeft = imgHeight;
+  let position = 0;
+
+  pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+  heightLeft -= pageHeight;
+
+  while(heightLeft > 0){
+    position -= pageHeight;
+    pdf.addPage();
+    pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+    heightLeft -= pageHeight;
+  }
+
+  pdf.save('LSPD_Surveillance_Report.pdf');
+}
+
+/* ---------- export dropdown wiring ---------- */
+const exportToggleBtn = document.getElementById('btnExportToggle');
+const exportMenu = document.getElementById('exportMenu');
+
+exportToggleBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  exportMenu.hidden = !exportMenu.hidden;
+});
+
+document.addEventListener('click', (e) => {
+  if(!exportMenu.hidden && !exportMenu.contains(e.target) && e.target !== exportToggleBtn){
+    exportMenu.hidden = true;
+  }
+});
+
+exportMenu.querySelectorAll('button').forEach(btn => {
+  btn.addEventListener('click', async () => {
+    exportMenu.hidden = true;
+    const originalToggleLabel = exportToggleBtn.textContent;
+    exportToggleBtn.textContent = 'Processing…';
+    exportToggleBtn.disabled = true;
+    try{
+      if(btn.dataset.type === 'pdf') await exportAsPDF();
+      else if(btn.dataset.type === 'jpg') await exportAsJPG();
+      else await exportAsPNG();
+    } catch(err){
+      alert('Export failed: ' + err.message);
+    } finally {
+      exportToggleBtn.textContent = originalToggleLabel;
+      exportToggleBtn.disabled = false;
+    }
+  });
+});
+
+/* ---------- auto-fill signatures from top fields ---------- */
+function bindAutoSignature(sourceInputId, sigTargetId, metaTargetId){
+  const source = document.getElementById(sourceInputId);
+  const sigTarget = document.getElementById(sigTargetId);
+  const metaTarget = document.getElementById(metaTargetId);
+  const placeholderText = sigTarget.textContent;
+
+  function refresh(){
+    const val = source.value.trim();
+    if(val){
+      sigTarget.textContent = val;
+      sigTarget.classList.remove('empty');
+      const dateField = document.querySelector('input[type="date"]');
+      const dateVal = dateField && dateField.value ? dateField.value : '';
+      metaTarget.textContent = dateVal ? ('Signed electronically — ' + dateVal) : 'Signed electronically';
+    } else {
+      sigTarget.textContent = placeholderText;
+      sigTarget.classList.add('empty');
+      metaTarget.innerHTML = '&nbsp;';
+    }
+  }
+  source.addEventListener('input', refresh);
+  const dateInput = document.querySelector('input[type="date"]');
+  if(dateInput) dateInput.addEventListener('input', refresh);
+}
+
+bindAutoSignature('fieldOfficer', 'signOfficer', 'signOfficerMeta');
+bindAutoSignature('fieldSupervisor', 'signSupervisor', 'signSupervisorMeta');
+
+/* ---------- auto-generate URN & DR Number ---------- */
+function generateURN(){
+  const now = new Date();
+  const year = now.getFullYear();
+  const random = Math.floor(Math.random() * 900000) + 100000;
+  return `${year}-${random}`;
+}
+
+function generateDR(){
+  const year = String(new Date().getFullYear()).slice(-2);
+  const random = Math.floor(Math.random() * 900000) + 100000;
+  return `${year}-${random}`;
+}
+
+document.getElementById('urn').value = generateURN();
+document.getElementById('dr').value = generateDR();
+
+// seed one of each so the form doesn't look empty
+addEvidenceEntry();
+addInfoEntry();
+</script>
+
+</body>
+</html>
