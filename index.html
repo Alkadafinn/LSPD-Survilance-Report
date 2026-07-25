@@ -560,22 +560,18 @@ document.getElementById('btnAddQuickInfo').addEventListener('click', () => {
 });
 /* ---------- export: figure out SAFE places to cut a page (never mid-block) ---------- */
 function getSafeBreakOffsets(root){
-  // "start" elements: a new page should prefer to begin right before these
-  // "end" elements: a page may safely end right after these finish
-  const startSelectors = '.sec-title, .doc-header';
-  const endSelectors = '.field, .entry, .narrative-block, .sign-grid, .grid, .doc-sub';
+  // both edges (top & bottom) of every "atomic" block are candidate break points —
+  // a page may only end, or begin, exactly at one of these edges, never inside one.
+  const atomicSelectors = '.sec-title, .doc-header, .doc-sub, .field, .entry, .narrative-block, .sign-grid, .grid, .ef, .attach-row';
 
   const rootRect = root.getBoundingClientRect();
   const offsets = new Set([0, rootRect.height]);
 
-  root.querySelectorAll(startSelectors).forEach(el => {
+  root.querySelectorAll(atomicSelectors).forEach(el => {
     const r = el.getBoundingClientRect();
     const top = r.top - rootRect.top;
-    if(top > 0 && top < rootRect.height) offsets.add(top);
-  });
-  root.querySelectorAll(endSelectors).forEach(el => {
-    const r = el.getBoundingClientRect();
     const bottom = r.bottom - rootRect.top;
+    if(top > 0 && top < rootRect.height) offsets.add(top);
     if(bottom > 0 && bottom < rootRect.height) offsets.add(bottom);
   });
 
@@ -612,11 +608,33 @@ async function computeExportPlan(){
       pages.push({ start: cursor, end: canvas.height });
       break;
     }
+
     let cut = null;
+
+    // 1) prefer a comfortably-sized page ending at a safe break point
     for(const off of safeOffsetsPx){
       if(off > cursor + minSlice && off <= target) cut = off;
     }
-    if(cut === null || cut <= cursor) cut = target; // no safe spot found (rare): fall back to a hard cut
+
+    // 2) accept ANY safe break point that fits this page, even a short one
+    if(cut === null){
+      for(const off of safeOffsetsPx){
+        if(off > cursor && off <= target) cut = off;
+      }
+    }
+
+    // 3) nothing fits: the block straddling `target` can't be split safely —
+    //    push the WHOLE block to the next page instead of cutting through it
+    if(cut === null){
+      const nextSafe = safeOffsetsPx.find(off => off > target);
+      if(nextSafe && (nextSafe - cursor) <= pageHeightPx * 1.6){
+        cut = nextSafe;
+      }
+    }
+
+    // 4) absolute last resort (a single block taller than ~1.6 pages): hard cut
+    if(cut === null || cut <= cursor) cut = target;
+
     pages.push({ start: cursor, end: cut });
     cursor = cut;
   }
