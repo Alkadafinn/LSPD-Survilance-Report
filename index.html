@@ -229,8 +229,21 @@
   .entry textarea{ min-height:60px; margin-bottom:8px; }
   .attach-row{ display:flex; align-items:flex-start; gap:12px; flex-wrap:wrap; }
   .attach-controls{ font-family:"Segoe UI",Arial,sans-serif; font-size:11px; }
-  .attach-controls input[type=file]{ font-size:11px; }
-  .file-name{ font-size:10.5px; color:var(--muted); margin-top:3px; }
+  .file-input-hidden{
+    position:absolute; width:1px; height:1px; padding:0; margin:-1px;
+    overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0;
+  }
+  .attach-btn{
+    font-family:"Segoe UI",Arial,sans-serif; font-size:11px; font-weight:600;
+    color:var(--navy); background:#fff; border:1px solid var(--hair);
+    padding:6px 12px; border-radius:3px; cursor:pointer; letter-spacing:.02em;
+  }
+  .attach-btn:hover{ background:#eef2f8; }
+  .file-badge{
+    display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+    font-family:"Segoe UI",Arial,sans-serif; font-size:11.5px; color:var(--ink);
+    background:#fff; border:1px solid var(--hair); padding:6px 10px; border-radius:3px;
+  }
   .thumb-wrap{
     width:130px; border:1px solid var(--hair); background:#fff; padding:4px;
     text-align:center;
@@ -243,6 +256,9 @@
   }
   .thumb-actions button:hover{ background:#eee; }
   .no-attach-note{ font-family:"Segoe UI",Arial,sans-serif; font-size:10.5px; color:#8a93a1; font-style:italic; }
+  /* hide interactive attach controls from printed/exported output */
+  @media print{ .attach-btn{ display:none !important; } }
+  body.exporting .attach-btn{ display:none !important; }
 
   .add-btn-row{ display:flex; justify-content:flex-start; margin-top:10px; }
   .add-btn{
@@ -339,13 +355,22 @@
   <!-- REPORT INFORMATION -->
   <div class="sec-title">REPORT INFORMATION</div>
   <div class="grid">
-    <div class="field"><label>Report Number</label><input type="text" placeholder="SR-2026-0000"></div>
+    <div class="field"><label>Report Number</label><input type="text" id="fieldReportNumber" placeholder="SR-2026-0000"></div>
     <div class="field"><label>Date</label><input type="date"></div>
     <div class="field"><label>Time</label><input type="time"></div>
     <div class="field"><label>Operation Name</label><input type="text" placeholder="e.g. Operation Nightfall"></div>
     <div class="field"><label>Case Number / DR Number</label><input type="text" id="dr" placeholder="DR#"></div>
     <div class="field"><label>URN</label><input type="text" id="urn" placeholder="Unique Reference Number"></div>
-    <div class="field"><label>Officer(s) Assigned</label><input type="text" id="fieldOfficer" placeholder="P. HyungJae"></div>
+    <div class="field full">
+      <label>Officer(s) Assigned <span style="text-transform:none;font-weight:400;">— all personnel involved, one per line</span></label>
+      <textarea id="fieldOfficerList" rows="3" placeholder="Det. P. HyungJae&#10;Det. John Carter&#10;Officer William Fox" style="width:100%;border:none;outline:none;resize:vertical;font-family:'Georgia',serif;font-size:13px;color:var(--ink);background:transparent;padding:2px 0;"></textarea>
+    </div>
+    <div class="field">
+      <label>Reporting Officer <span style="text-transform:none;font-weight:400;">(signs this report)</span></label>
+      <select id="fieldReportingOfficer">
+        <option value="">— add officer names above first —</option>
+      </select>
+    </div>
     <div class="field"><label>Supervisor</label><input type="text" id="fieldSupervisor" placeholder="Sgt. / Lt. Name"></div>
     <div class="field"><label>Surveillance Location</label><input type="text" placeholder="Address / Coordinates"></div>
     <div class="field"><label>Target Organization / Subject</label><input type="text" placeholder="Name / Alias / Org"></div>
@@ -385,7 +410,7 @@
   <!-- SIGNATURES -->
   <div class="sign-grid">
     <div class="sign-box">
-      <div class="sign-auto empty" id="signOfficer">— fill "Officer(s) Assigned" above —</div>
+      <div class="sign-auto empty" id="signOfficer">— select "Reporting Officer" above —</div>
       <div class="sign-line"><span>Reporting Officer Signature / Badge No.</span></div>
       <div class="sign-meta" id="signOfficerMeta">&nbsp;</div>
     </div>
@@ -444,8 +469,8 @@ function addEvidenceEntry(){
     <div class="attach-row">
       <div class="attach-controls" data-role="attach-controls">
         <label style="display:block;font-family:'Segoe UI',Arial,sans-serif;font-size:8.5px;font-weight:700;letter-spacing:.07em;color:#5a6675;text-transform:uppercase;margin-bottom:3px;">Attachment</label>
-        <input type="file" accept="image/*" class="ev-file">
-        <div class="file-name" style="display:none;"></div>
+        <button type="button" class="attach-btn">📎 Choose File</button>
+        <input type="file" accept="image/*" class="ev-file file-input-hidden">
       </div>
       <div class="thumb-slot"></div>
     </div>
@@ -491,8 +516,8 @@ function addInfoEntry(){
     <div class="attach-row">
       <div class="attach-controls" data-role="attach-controls">
         <label style="display:block;font-family:'Segoe UI',Arial,sans-serif;font-size:8.5px;font-weight:700;letter-spacing:.07em;color:#5a6675;text-transform:uppercase;margin-bottom:3px;">Attachment (optional)</label>
-        <input type="file" class="in-file">
-        <div class="file-name" style="display:none;"></div>
+        <button type="button" class="attach-btn">📎 Choose File</button>
+        <input type="file" class="in-file file-input-hidden">
       </div>
       <div class="thumb-slot"></div>
     </div>
@@ -501,28 +526,29 @@ function addInfoEntry(){
   bindFileInput(wrap, wrap.querySelector('.in-file'));
 }
 
-/* ---------- shared: file input + preview ---------- */
+/* ---------- shared: custom attach button + file input + preview (no native path text) ---------- */
 function bindFileInput(entryEl, fileInput){
   const thumbSlot = entryEl.querySelector('.thumb-slot');
-  const fileNameEl = entryEl.querySelector('.file-name');
+  const attachBtn = entryEl.querySelector('.attach-btn');
+
+  attachBtn.addEventListener('click', () => fileInput.click());
 
   fileInput.addEventListener('change', () => {
     const file = fileInput.files[0];
     if(!file) return;
-    fileNameEl.style.display = 'block';
-    fileNameEl.textContent = file.name;
 
     if(file.type.startsWith('image/')){
       fileToDataUrl(file, dataUrl => {
-        renderThumb(thumbSlot, dataUrl, entryEl, fileInput);
+        renderThumb(thumbSlot, dataUrl, fileInput, attachBtn);
       });
     } else {
-      thumbSlot.innerHTML = `<div class="no-attach-note">📎 ${file.name}<br>(non-image file attached)</div>`;
+      renderFileBadge(thumbSlot, file.name, fileInput, attachBtn);
     }
   });
 }
 
-function renderThumb(thumbSlot, dataUrl, entryEl, fileInput){
+function renderThumb(thumbSlot, dataUrl, fileInput, attachBtn){
+  attachBtn.style.display = 'none';
   thumbSlot.innerHTML = `
     <div class="thumb-wrap">
       <img src="${dataUrl}" alt="attachment preview">
@@ -533,13 +559,40 @@ function renderThumb(thumbSlot, dataUrl, entryEl, fileInput){
     </div>
   `;
   thumbSlot.querySelector('[data-action="replace"]').addEventListener('click', () => fileInput.click());
-  thumbSlot.querySelector('[data-action="remove"]').addEventListener('click', () => {
-    thumbSlot.innerHTML = '';
-    fileInput.value = '';
-    const fn = entryEl.querySelector('.file-name');
-    fn.style.display = 'none';
-    fn.textContent = '';
-  });
+  thumbSlot.querySelector('[data-action="remove"]').addEventListener('click', () => clearAttachment(thumbSlot, fileInput, attachBtn));
+}
+
+function renderFileBadge(thumbSlot, filename, fileInput, attachBtn){
+  attachBtn.style.display = 'none';
+  thumbSlot.innerHTML = '';
+  const badge = document.createElement('div');
+  badge.className = 'file-badge';
+
+  const nameSpan = document.createElement('span');
+  nameSpan.textContent = '📎 ' + filename; // no folder path, just the file name
+  badge.appendChild(nameSpan);
+
+  const actions = document.createElement('div');
+  actions.className = 'thumb-actions';
+  const replaceBtn = document.createElement('button');
+  replaceBtn.type = 'button';
+  replaceBtn.textContent = 'Replace';
+  replaceBtn.addEventListener('click', () => fileInput.click());
+  const removeBtn = document.createElement('button');
+  removeBtn.type = 'button';
+  removeBtn.textContent = 'Remove';
+  removeBtn.addEventListener('click', () => clearAttachment(thumbSlot, fileInput, attachBtn));
+  actions.appendChild(replaceBtn);
+  actions.appendChild(removeBtn);
+  badge.appendChild(actions);
+
+  thumbSlot.appendChild(badge);
+}
+
+function clearAttachment(thumbSlot, fileInput, attachBtn){
+  thumbSlot.innerHTML = '';
+  fileInput.value = '';
+  attachBtn.style.display = 'inline-block';
 }
 
 function removeEntry(id){
@@ -663,6 +716,13 @@ function triggerDownload(dataUrl, filename){
   link.remove();
 }
 
+/* filename base = the Report Number field, sanitized for safe use in a filename */
+function getReportFileBase(){
+  const raw = (document.getElementById('fieldReportNumber').value || '').trim();
+  const safe = raw.replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, '_');
+  return safe || 'LSPD_Surveillance_Report';
+}
+
 async function exportAsImagePages(format){
   const { canvas, pages } = await computeExportPlan();
   const pageHeightPx = Math.round((297 / 210) * canvas.width);
@@ -670,13 +730,16 @@ async function exportAsImagePages(format){
   const mime = format === 'jpg' ? 'image/jpeg' : 'image/png';
   const ext = format === 'jpg' ? 'jpg' : 'png';
   const quality = format === 'jpg' ? 0.93 : undefined;
+  const base = getReportFileBase();
 
   for(let i = 0; i < pages.length; i++){
     const p = pages[i];
     // fixedHeight keeps every exported image a true A4 shape, even if content ends early
     const pageCanvas = sliceCanvas(canvas, p.start, p.end, pageHeightPx);
     const dataUrl = pageCanvas.toDataURL(mime, quality);
-    triggerDownload(dataUrl, `LSPD_Surveillance_Report_page-${i + 1}-of-${pages.length}.${ext}`);
+    // only append a page suffix (-01, -02, ...) when there's more than one page
+    const suffix = pages.length > 1 ? `-${String(i + 1).padStart(2, '0')}` : '';
+    triggerDownload(dataUrl, `${base}${suffix}.${ext}`);
     if(i < pages.length - 1) await new Promise(r => setTimeout(r, 300));
   }
 }
@@ -696,8 +759,9 @@ async function exportAsPDF(){
     pdf.addImage(slice.toDataURL('image/png'), 'PNG', 0, 0, 210, sliceHeightMm);
   });
 
-  pdf.save('LSPD_Surveillance_Report.pdf');
+  pdf.save(`${getReportFileBase()}.pdf`);
 }
+
 
 
 /* ---------- export dropdown wiring ---------- */
@@ -756,11 +820,39 @@ function bindAutoSignature(sourceInputId, sigTargetId, metaTargetId){
     }
   }
   source.addEventListener('input', refresh);
+  source.addEventListener('change', refresh);
   const dateInput = document.querySelector('input[type="date"]');
   if(dateInput) dateInput.addEventListener('input', refresh);
 }
 
-bindAutoSignature('fieldOfficer', 'signOfficer', 'signOfficerMeta');
+/* ---------- keep Reporting Officer dropdown in sync with the Officer(s) Assigned list ---------- */
+const officerListEl = document.getElementById('fieldOfficerList');
+const reportingOfficerSelect = document.getElementById('fieldReportingOfficer');
+
+function refreshOfficerOptions(){
+  const lines = officerListEl.value.split('\n').map(s => s.trim()).filter(Boolean);
+  const previousValue = reportingOfficerSelect.value;
+
+  reportingOfficerSelect.innerHTML = '';
+  const placeholderOpt = document.createElement('option');
+  placeholderOpt.value = '';
+  placeholderOpt.textContent = lines.length ? '— select reporting officer —' : '— add officer names above first —';
+  reportingOfficerSelect.appendChild(placeholderOpt);
+
+  lines.forEach(name => {
+    const opt = document.createElement('option');
+    opt.value = name;
+    opt.textContent = name;
+    reportingOfficerSelect.appendChild(opt);
+  });
+
+  reportingOfficerSelect.value = lines.includes(previousValue) ? previousValue : '';
+  reportingOfficerSelect.dispatchEvent(new Event('change'));
+}
+
+officerListEl.addEventListener('input', refreshOfficerOptions);
+bindAutoSignature('fieldReportingOfficer', 'signOfficer', 'signOfficerMeta');
+refreshOfficerOptions();
 bindAutoSignature('fieldSupervisor', 'signSupervisor', 'signSupervisorMeta');
 
 /* ---------- auto-generate URN & DR Number ---------- */
